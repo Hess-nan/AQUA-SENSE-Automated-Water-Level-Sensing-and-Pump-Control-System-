@@ -22,18 +22,15 @@ bool statusToren = false;
 
 // Parameter Toren (HARUS DITENTUKAN DULU)
 #define diameter 69 //cm
-#define tinggiToren 97 //cm
-#define tinggiSensor 67 //cm
-#define jarakMinSensor 20 //cm
+#define tinggiToren 9700 //cm
+#define tinggiSensor 6700 //cm
+#define jarakMinSensor 25 //cm
 
+// pin led 
+#define ledRed 4
+#define ledGreen 2
+bool ledStatus = false;
 
-
-// Konfigurasi MQTT
-const char* mqtt_server = "broker.hivemq.com";
-const int mqtt_port = 1883;
-
-// topic MQTT
-const char* topic = "toren/level";
 
 // membuat objek WiFiClient dan PubSubClient
 WiFiClient espClient;
@@ -72,43 +69,48 @@ void reconnect(){
 }
 
 // Fungsi mengirim Json 
-void sendJSON(float jarakRatarata, bool statusPompa, float volumeTerukur, bool statusToren, float persentase ){
+void sendJSON(float jarakRatarata, bool statusPompa, float volumeTerukur, bool statusToren, float persentase) {
+
   JsonDocument doc;
 
   doc["jarak"] = jarakRatarata;
   doc["statusPompa"] = statusPompa;
-  doc["volume"] = volumeTerukur;
+  doc["volume"] = volumeTerukur / 1000.0f;
   doc["statusVolume"] = statusToren;
   doc["persentase"] = persentase;
-  
-  // mengubah JSON menjadi string 
+
   String jsonData;
   serializeJson(doc, jsonData);
-  
-  // menampilkan data Json ke serial monitor
+
   Serial.println(jsonData);
 
-  // mengirim data json ke broker
-  if (client.publish(MQTT_TOPIC, jsonData.c_str())){
-    Serial.println("Data berhasil dikirim ke broker MQTT");
-  } else{
-    Serial.println("Gagal mengirim data");
+  if (client.publish(MQTT_TOPIC, jsonData.c_str())) {
+      Serial.println("Data berhasil dikirim ke broker MQTT");
+  } else {
+      Serial.println("Gagal mengirim data");
   }
 }
 
 // Millis untuk pengirima data ke broker MQTT
-unsigned long intervalMQTT = 500;
+unsigned long intervalMQTT = 1000;
 unsigned long lastMQTT = 0;
 
 // Millis untuk pembacaan JSN-SR04T
-unsigned long intervalJSN = 60;
+unsigned long intervalJSN = 50;
 unsigned long lastJSN = 0;
+
+float totalJarak = 0;
+int sampel = 0;
+float jarakRatarata = 0;
+
 
 void setup() {
   Serial.begin(9600);
   pinMode(pintrig, OUTPUT);
   pinMode(pinecho, INPUT);
   pinMode(pinRelay, OUTPUT);
+  pinMode(ledRed, OUTPUT);
+  pinMode(ledGreen, OUTPUT);
 
   setup_wifi();
   client.setServer(MQTT_BROKER, MQTT_PORT);
@@ -128,10 +130,6 @@ void loop() {
   
   unsigned long currentMillis = millis();
 
-  float totalJarak = 0;
-  int sampel = 0;
-  float jarakRatarata = 0;
-
 
   if (currentMillis - lastJSN >= intervalJSN){
     lastJSN = currentMillis;
@@ -141,33 +139,52 @@ void loop() {
     delayMicroseconds(20);
     digitalWrite(pintrig, LOW);
     
-    long durasi = pulseIn(pinecho, HIGH);
-    long jarak = durasi * 0.034 / 2; // cm
+    long durasi = pulseIn(pinecho, HIGH, 30000);
+    float jarak = durasi * 0.034 / 2; // cm
 
     if (jarak > 20 && jarak < 400){
       totalJarak += jarak;
       sampel ++;
     }
-}
-
-  jarakRatarata = totalJarak / sampel;
-  float volumeTotal = (PI * pow(diameter, 2)/4) * (tinggiToren - tinggiSensor - jarakMinSensor);
-  float volumeTerukur = (PI * pow(diameter, 2)/4) * jarakRatarata; //cm^3
-  float persentase = (volumeTerukur / volumeTotal) * 100; // %
-  float error = setpoint - jarakRatarata;
-  
-  // kontrol pompa
-  if (error > ERROR_THRESHOLD && !statusPompa){
-    digitalWrite(pinRelay, HIGH);
-    statusPompa = true; 
-    statusToren = false;
-
-  }else if (error < ERROR_THRESHOLD && statusPompa){
-    digitalWrite(pinRelay, LOW);
-    statusPompa = false;
-    statusToren = true;
   }
 
+
+  float luasAlas = (PI * pow(diameter, 2)) / 4.0f;
+
+  // Kapasitas fisik toren
+  float volumeTotal = luasAlas * (tinggiToren - jarakMinSensor);
+
+  // Jarak rata-rata sensor
+  jarakRatarata = totalJarak / sampel;
+
+  // Tinggi air berdasarkan posisi sensor
+  float tinggiAir = constrain(tinggiToren - jarakRatarata, 0, tinggiToren - jarakMinSensor);
+
+
+  // Volume air dalam cm3
+  float volumeTerukur = luasAlas * tinggiAir;
+
+  // Persentase kapasitas toren
+  float persentase = (volumeTerukur / volumeTotal) * 100.0;
+
+  // Status toren
+  statusToren = (persentase >= 95.0f);
+  
+    
+  // kontrol pompa
+  if (jarakRatarata > setpoint + ERROR_THRESHOLD && !statusPompa) {
+      digitalWrite(pinRelay, HIGH);
+      statusPompa = true;
+      digitalWrite(ledGreen, !ledStatus);
+      digitalWrite(ledRed, ledStatus);
+
+  } 
+  else if (jarakRatarata < setpoint - ERROR_THRESHOLD && statusPompa) {
+      digitalWrite(pinRelay, LOW);
+      statusPompa = false;
+      digitalWrite(ledGreen, ledStatus);
+      digitalWrite(ledRed, !ledStatus);
+  }
 
 
   // mengirim data Json
@@ -175,14 +192,15 @@ void loop() {
     lastMQTT = currentMillis;
     sendJSON(jarakRatarata, statusPompa, volumeTerukur, statusToren, persentase);
 
-
     // Tampilan Variabel 
     Serial.print("Jarak: ");Serial.print(jarakRatarata);
     Serial.print(" | Status Pompa: ");Serial.print(statusPompa ? "ON" : "OFF");
-    Serial.print(" | Volume: ");Serial.print(volumeTerukur);
+    Serial.print(" | Volume: ");Serial.print(volumeTerukur / 1000.0f);
     Serial.print(" | Status Volume: ");Serial.print( statusToren ? "Penuh" : "Kosong");
-    Serial.print(" | Persentase: ");Serial.println(persentase);
-    
+    Serial.print(" | Persentase: ");Serial.print(persentase);Serial.println("%");
+
+    totalJarak = 0;
+    sampel=0;
   }
   
 }
