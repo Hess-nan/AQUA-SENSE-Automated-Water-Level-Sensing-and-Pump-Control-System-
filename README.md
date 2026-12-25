@@ -153,7 +153,7 @@ Keduanya dikendalikan berdasarkan perubahan status pompa.
 
 ### 5 Skematik Rangkaian
 
-![Skematik rangkaian elektronik](images\Toren IOT.png)
+![Skematik rangkaian elektronik](images/Toren-IOT.png)
 
 Gambar implementasi digunakan untuk memperlihatkan bentuk fisik rangkaian dan pemasangan komponen pada sistem.
 
