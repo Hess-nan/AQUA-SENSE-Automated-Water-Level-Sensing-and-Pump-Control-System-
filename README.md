@@ -1,4 +1,4 @@
-# ESP32-Based IoT Water Tank Monitoring and Automatic Pump Control System
+# AQUA-SENSE: Automated Water Level Sensing and Pump Control System
 
 Sistem monitoring ketinggian air dan pengendalian pompa otomatis berbasis ESP32 menggunakan sensor ultrasonik JSN-SR04T, relay, LED indikator, dan komunikasi MQTT.
 
@@ -151,17 +151,9 @@ Keduanya dikendalikan berdasarkan perubahan status pompa.
 
 ---
 
-## 5. Wiring and Circuit
+### 5 Skematik Rangkaian
 
-Bagian ini menjelaskan hubungan kelistrikan antara ESP32, sensor ultrasonik, relay, dan LED indikator.
-
-### 5.1 Skematik Rangkaian
-
-![Skematik rangkaian elektronik](images/skema-rangkaian.png)
-
-### 5.2 Foto Implementasi Perangkat
-
-![Implementasi perangkat keras](images/hardware-toren.jpg)
+![Skematik rangkaian elektronik](images\Toren IOT.png)
 
 Gambar implementasi digunakan untuk memperlihatkan bentuk fisik rangkaian dan pemasangan komponen pada sistem.
 
